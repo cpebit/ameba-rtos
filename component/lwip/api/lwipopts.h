@@ -30,10 +30,20 @@ extern unsigned int sys_now(void);
 #define MEM_ALIGNMENT                   4
 /* Internal Memory Pool Sizes */
 #define MEMP_NUM_RAW_PCB                16
-#define MEMP_NUM_UDP_PCB                16
-#define MEMP_NUM_TCP_PCB                16
+#define MEMP_NUM_UDP_PCB                24
+#define MEMP_NUM_TCP_PCB                24
 #define MEMP_NUM_TCP_PCB_LISTEN         16
-#define MEMP_NUM_NETCONN                20	//It is recommended not to make adjustments. If adjustments are necessary, avoid using the MQTT and WebSocket functionalities.
+/*
+ * Raised from 20. A live CarPlay relay session needs about two dozen:
+ * two control sockets, two mDNS, timing, keep-alive and event each
+ * three, two video listeners plus the phone's and the car's ends of
+ * both, four audio, the receiver's listener and DHCP. At 20 the last
+ * socket to be opened simply could not be - which was the car's video
+ * socket, so the phone streamed frames into a queue that never drained
+ * and the screen stayed black. The SDK's advice against adjusting this
+ * is about MQTT and WebSocket, neither of which this firmware uses.
+ */
+#define MEMP_NUM_NETCONN                36
 /* ARP options */
 #define LWIP_ARP                        1
 #define ETHARP_SUPPORT_STATIC_ENTRIES   1
@@ -77,10 +87,26 @@ extern unsigned int sys_now(void);
 #define TCPIP_THREAD_NAME               "TCP_IP"
 #define TCPIP_THREAD_STACKSIZE          1000
 #define TCPIP_THREAD_PRIO               (RTOS_TASK_MAX_PRIORITIES - 2)
-#define TCPIP_MBOX_SIZE                 6
+/*
+ * These are FreeRTOS queue depths, and unlike the memp pools above they
+ * are hard limits - MEMP_MEM_MALLOC means pbufs come from the heap, but a
+ * full mailbox drops the datagram on the floor with no error anywhere.
+ *
+ * The SDK ships all of them at 6. TCPIP_MBOX_SIZE is the single queue
+ * every inbound packet from every interface passes through, and
+ * DEFAULT_UDP_RECVMBOX_SIZE is how many datagrams may wait on one socket
+ * between two of our reads. Six CarPlay audio datagrams is about 140 ms;
+ * the media task also decrypts and re-encrypts a 30 Mbps video stream, so
+ * it is routinely away for longer than that, and every overflow is an
+ * audible gap. Measured on a live session, 57 % of the phone's audio was
+ * being discarded before our receive path ever saw it.
+ *
+ * 64 buys about 1.5 s of tolerance for 256 bytes of pointers per socket.
+ */
+#define TCPIP_MBOX_SIZE                 64
 #define DEFAULT_RAW_RECVMBOX_SIZE       6
-#define DEFAULT_UDP_RECVMBOX_SIZE       6
-#define DEFAULT_TCP_RECVMBOX_SIZE       6
+#define DEFAULT_UDP_RECVMBOX_SIZE       64
+#define DEFAULT_TCP_RECVMBOX_SIZE       12
 #define DEFAULT_ACCEPTMBOX_SIZE         6
 #define LWIP_NETCONN_SEM_PER_THREAD     1
 #define LWIP_NETCONN_FULLDUPLEX         1
@@ -163,9 +189,9 @@ extern unsigned int sys_now(void);
 #undef TCP_SND_BUF
 #define TCP_SND_BUF                     (24 * TCP_MSS)
 #undef TCPIP_MBOX_SIZE
-#define TCPIP_MBOX_SIZE                 30
+#define TCPIP_MBOX_SIZE                 64
 #undef DEFAULT_UDP_RECVMBOX_SIZE
-#define DEFAULT_UDP_RECVMBOX_SIZE       18
+#define DEFAULT_UDP_RECVMBOX_SIZE       64
 #undef DEFAULT_TCP_RECVMBOX_SIZE
 #define DEFAULT_TCP_RECVMBOX_SIZE       18
 #endif
