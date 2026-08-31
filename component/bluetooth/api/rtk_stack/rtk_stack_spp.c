@@ -93,7 +93,19 @@ static void bt_stack_spp_evt_ind_cback(T_BT_EVENT event_type, void *event_buf, u
 		if (bt_spp_registered_uuid_check((T_BT_SPP_UUID_TYPE)sdp_info->srv_class_uuid_type,
 										 &p_data, &temp_local_server_chann)) {
 			BT_LOGA("bt_stack_spp_evt_ind_cback: BT_EVENT_SDP_ATTR_INFO The uuid is registered and the local server channel is bonded\r\n");
-			p_chann = bt_stack_find_spp_chann(sdp_info->server_channel);
+			/*
+			 * AAW fix: look the channel record up by the LOCAL server
+			 * channel that bt_spp_registered_uuid_check() just bonded to the
+			 * matched UUID (temp_local_server_chann), not by the REMOTE's
+			 * discovered server_channel. The two are only equal when both
+			 * ends registered the service on the same RFCOMM channel number;
+			 * a client connect to a device that publishes the service on a
+			 * dynamic channel (e.g. an iPhone's iAP2 service) otherwise finds
+			 * no record here, aborts silently, and never issues the connect
+			 * request. The remote channel is still recorded below as
+			 * remote_server_chann for bt_spp_connect_req().
+			 */
+			p_chann = bt_stack_find_spp_chann(temp_local_server_chann);
 			if (p_chann == NULL) {
 				return ;
 			}
