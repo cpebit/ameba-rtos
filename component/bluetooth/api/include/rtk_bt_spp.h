@@ -23,7 +23,19 @@ extern "C"
 /**
 * @brief Define rtk_bt_spp_data_ind_t struct data buffer maximum length.
 */
-#define RTK_BT_SPP_MAX_DATA_IND_LENGTH          512
+/*
+ * The data buffer in rtk_bt_spp_data_ind_t, and it has to be at least as
+ * large as the biggest RFCOMM frame an incoming link can negotiate -
+ * bt_stack_spp_evt_ind_caback() copies a whole frame into it.
+ *
+ * 512 was too small. There is no application-level knob for the inbound
+ * frame size (rtk_bt_spp_init_cfg's mtu_size is only used when we are
+ * the one connecting, and is truncated to a uint8_t on the way in), and
+ * a Pixel negotiates 990 with this stack. 1024 covers that; the copy is
+ * bounded now as well, so a peer that somehow negotiates more loses the
+ * tail of a frame instead of the heap after this object.
+ */
+#define RTK_BT_SPP_MAX_DATA_IND_LENGTH          1024
 
 /**
 * @brief Define SPP max service class uuid length

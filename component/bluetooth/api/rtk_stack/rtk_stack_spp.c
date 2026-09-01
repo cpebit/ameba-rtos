@@ -316,8 +316,20 @@ static void bt_stack_spp_evt_ind_cback(T_BT_EVENT event_type, void *event_buf, u
 		p_data_ind = (rtk_bt_spp_data_ind_t *)p_evt->data;
 		memcpy((void *)p_data_ind->bd_addr, (void *)param->spp_data_ind.bd_addr, 6);
 		p_data_ind->local_server_chann = param->spp_data_ind.local_server_chann;
-		memcpy((void *)p_data_ind->data, (void *)param->spp_data_ind.data, param->spp_data_ind.len);
-		p_data_ind->len = param->spp_data_ind.len;
+		/* The frame has to fit the array it is being copied into. It was
+		 * copied unchecked, so a frame larger than the array wrote past
+		 * the event object and corrupted the heap after it - and because
+		 * the length below was set from the frame rather than from what
+		 * was copied, the receiver read those bytes back and could not
+		 * tell. */
+		uint16_t data_ind_len = param->spp_data_ind.len;
+		if (data_ind_len > RTK_BT_SPP_MAX_DATA_IND_LENGTH) {
+			BT_LOGE("bt_spp_stack_evt_ind_caback: BT_EVENT_SPP_DATA_IND frame of %d bytes truncated to %d\r\n",
+					(int)data_ind_len, (int)RTK_BT_SPP_MAX_DATA_IND_LENGTH);
+			data_ind_len = RTK_BT_SPP_MAX_DATA_IND_LENGTH;
+		}
+		memcpy((void *)p_data_ind->data, (void *)param->spp_data_ind.data, data_ind_len);
+		p_data_ind->len = data_ind_len;
 		/* Send event */
 		if (RTK_BT_OK != rtk_bt_evt_indicate(p_evt, NULL)) {
 			break;
