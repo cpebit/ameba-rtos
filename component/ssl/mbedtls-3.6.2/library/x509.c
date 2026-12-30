@@ -676,9 +676,18 @@ int mbedtls_x509_get_time(unsigned char **p, const unsigned char *end,
         return MBEDTLS_ERROR_ADD(MBEDTLS_ERR_X509_INVALID_DATE, ret);
     }
 
-    /* len is 12 or 14 depending on year_len, plus optional trailing 'Z' */
+    /* len is 12 or 14 depending on year_len, plus optional trailing 'Z'
+     *
+     * or, not in upstream mbedtls, a trailing "+hhmm" or "-hhmm". RFC 5280
+     * forbids it, but Android Auto head units present certificates dated
+     * "140704000000-0700" and refusing to parse one ends the session. The
+     * offset is checked and then ignored: the time is reported as written. */
     if (len != year_len + 10 &&
-        !(len == year_len + 11 && (*p)[(len - 1)] == 'Z')) {
+        !(len == year_len + 11 && (*p)[(len - 1)] == 'Z') &&
+        !(len == year_len + 15 &&
+          ((*p)[year_len + 10] == '+' || (*p)[year_len + 10] == '-') &&
+          x509_parse2_int(*p + year_len + 11) >= 0 &&
+          x509_parse2_int(*p + year_len + 13) >= 0)) {
         return MBEDTLS_ERR_X509_INVALID_DATE;
     }
 
